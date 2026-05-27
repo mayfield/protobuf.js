@@ -1,6 +1,8 @@
 "use strict";
 module.exports = decoder;
 
+decoder.defaults = { validateWireType: false };
+
 var Enum    = require("./enum"),
     types   = require("./types"),
     util    = require("./util");
@@ -12,10 +14,14 @@ function missing(field) {
 /**
  * Generates a decoder specific to the specified message type.
  * @param {Type} mtype Message type
+ * @param {IDecoderOptions} [options] Decoder options. Defaults to {@link decoder.defaults} when omitted.
  * @returns {Codegen} Codegen instance
+ * @property {IDecoderOptions} defaults Default {@link IDecoderOptions}
  */
-function decoder(mtype) {
+function decoder(mtype, options) {
     /* eslint-disable no-unexpected-multiline */
+    if (!options)
+        options = decoder.defaults;
     var hasMapField = false,
         hasImplicitPresenceField = false,
         i = 0;
@@ -53,7 +59,7 @@ function decoder(mtype) {
             gen
             ("case %i:{", field.id)
                 ("if(u!==2)")
-                    ("break")
+                    (options.validateWireType ? "{debugger;throw Error(\"invalid wire type\")}" : "break")
                 ("if(%s===util.emptyObject)", ref)
                     ("%s={}", ref)
                 ("var c2=r.uint32()+r.pos");
@@ -77,12 +83,12 @@ function decoder(mtype) {
                     ("switch(t2>>>=3){")
                         ("case 1:")
                             ("if(u!==%i)", types.mapKey[field.keyType])
-                                ("break")
+                                (options.validateWireType ? "{debugger;throw Error(\"invalid wire type\")}" : "break")
                             ("k=r.%s()", field.keyType)
                             ("continue")
                         ("case 2:")
                             ("if(u!==%i)", types.basic[type] === undefined ? 2 : types.basic[type])
-                                ("break");
+                                (options.validateWireType ? "{debugger;throw Error(\"invalid wire type\")}" : "break");
 
             if (types.basic[type] === undefined) gen
                             ("v=types[%i].decode(r,r.uint32(),undefined,q+1)", i); // can't be groups
@@ -125,7 +131,7 @@ function decoder(mtype) {
             // Non-packed
             gen
                 ("if(u!==%i)", types.basic[type] === undefined ? field.delimited ? 3 : 2 : types.basic[type])
-                    ("break")
+                    (options.validateWireType ? "{debugger;throw Error(\"invalid wire type\")}" : "break")
                 ("if(!(%s&&%s.length))", ref, ref)
                     ("%s=[]", ref);
             if (types.basic[type] === undefined) {
@@ -141,7 +147,7 @@ function decoder(mtype) {
             gen
             ("case %i:{", field.id)
                 ("if(u!==%i)", field.delimited ? 3 : 2)
-                    ("break");
+                    (options.validateWireType ? "{debugger;throw Error(\"invalid wire type\")}" : "break");
             if (field.delimited) gen
                 ("%s=types[%i].decode(r,undefined,%i,q+1,%s)", ref, i, field.id * 8 + 4, ref);
             else gen
@@ -151,13 +157,13 @@ function decoder(mtype) {
             gen
             ("case %i:{", field.id)
                 ("if(u!==%i)", types.basic[type])
-                    ("break")
+                    (options.validateWireType ? "{debugger;throw Error(\"invalid wire type\")}" : "break")
                 ("%s=r.%s()", ref, type);
         } else {
             gen
             ("case %i:{", field.id)
                 ("if(u!==%i)", types.basic[type])
-                    ("break");
+                    (options.validateWireType ? "{debugger;throw Error(\"invalid wire type\")}" : "break");
             if (field.resolvedType instanceof Enum && field.typeDefault !== 0) gen
                 // TODO: Protoc rejects open enums whose first value is not zero.
                 // We should do the same, but for v8 this would be a regression.
